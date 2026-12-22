@@ -147,7 +147,7 @@ try{
   const mat=new THREE.MeshStandardMaterial({color:p.color,roughness:.92});
   const mesh=new THREE.Mesh(new THREE.SphereGeometry(p.r,64,48),mat);group.add(mesh);
   let cloud=null;
-  if(p.key==='Earth'){cloud=new THREE.Mesh(new THREE.SphereGeometry(p.r*1.022,64,48),new THREE.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:.17,depthWrite:false}));group.add(cloud)}
+  if(p.key==='Earth'){cloud=new THREE.Mesh(new THREE.SphereGeometry(p.r*1.018,128,96),new THREE.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:.17,depthWrite:false}));group.add(cloud)}
   let ring=null,ringBaseQuaternion=null;if(p.key==='Saturn'){ring=new THREE.Mesh(new THREE.RingGeometry(p.r*1.35,p.r*2.35,256),new THREE.MeshBasicMaterial({color:0xc0ad8a,side:THREE.DoubleSide}));ring.rotation.x=THREE.MathUtils.degToRad(55);ring.rotation.z=.38;ringBaseQuaternion=ring.quaternion.clone();group.add(ring);saturnRingMesh=ring}
   bodies.push({...p,pivot,group,mesh,mat,cloud,ring,ringBaseQuaternion,angle:Math.random()*Math.PI*2});
  }
@@ -204,7 +204,7 @@ try{
    });
   }
   if(earth&&earth.cloud&&earthCloudMap){
-   earth.cloud.material=new THREE.ShaderMaterial({uniforms:{cloudMap:{value:earthCloudMap}},vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,fragmentShader:`uniform sampler2D cloudMap;varying vec2 vUv;void main(){float lum=dot(texture2D(cloudMap,vUv).rgb,vec3(0.299,0.587,0.114));float alpha=smoothstep(0.42,0.76,lum)*0.20;if(alpha<0.035)discard;gl_FragColor=vec4(vec3(0.86,0.91,0.98),alpha);}`,transparent:true,depthWrite:false,depthTest:true,side:THREE.FrontSide,toneMapped:false});earth.cloud.renderOrder=2;
+   earthCloudMap.generateMipmaps=true;earthCloudMap.minFilter=THREE.LinearMipmapLinearFilter;earthCloudMap.magFilter=THREE.LinearFilter;earthCloudMap.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());earthCloudMap.needsUpdate=true;earth.cloud.material=new THREE.ShaderMaterial({uniforms:{cloudMap:{value:earthCloudMap}},vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,fragmentShader:`uniform sampler2D cloudMap;varying vec2 vUv;void main(){float lum=dot(texture2D(cloudMap,vUv).rgb,vec3(0.299,0.587,0.114));float alpha=smoothstep(0.48,0.78,lum)*0.15;if(alpha<0.025)discard;gl_FragColor=vec4(vec3(0.86,0.91,0.98),alpha);}`,transparent:true,depthWrite:false,depthTest:true,side:THREE.FrontSide,toneMapped:false});earth.cloud.renderOrder=2;
   }
   const ok=Object.values(texStatus).filter(x=>x==='OK').length;
   const errors=Object.entries(texStatus).filter(([,v])=>v!=='OK').map(([k,v])=>k+': '+v).join('<br>')||'нет';
@@ -234,7 +234,7 @@ try{
  let last=performance.now();
  function animate(now){
   requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.05);last=now;
-  if(!paused)for(const b of bodies){b.angle+=dt*speed*(.22/(b.period/365.25));b.pivot.rotation.y=b.angle;if(b.ring&&b.ringBaseQuaternion)b.ring.quaternion.copy(b.pivot.quaternion).invert().multiply(b.ringBaseQuaternion);b.mesh.rotation.y+=b.rot*speed*dt*60;if(b.cloud)b.cloud.rotation.y+=.00004*speed*dt*60}
+  if(!paused)for(const b of bodies){b.angle+=dt*speed*(.22/(b.period/365.25));b.pivot.rotation.y=b.angle;if(b.ring&&b.ringBaseQuaternion)b.ring.quaternion.copy(b.pivot.quaternion).invert().multiply(b.ringBaseQuaternion);b.mesh.rotation.y+=b.rot*speed*dt*60;if(b.cloud)b.cloud.rotation.y+=.00001*speed*dt*60}
   sun.rotation.y+=.0005*dt*60;const earthBody=bodies.find(b=>b.key==='Earth');if(earthBody&&earthBody.mesh.material.isShaderMaterial){const earthPos=earthBody.mesh.getWorldPosition(new THREE.Vector3());const sunPos=sun.getWorldPosition(new THREE.Vector3());const lightDir=sunPos.sub(earthPos).normalize();earthBody.mesh.material.uniforms.sunDirectionWorld.value.copy(lightDir)}updateGoal();focus.lerp(goalFocus,follow?.07:.035);camDist=THREE.MathUtils.lerp(camDist,goalDist,.07);
   const cp=Math.cos(pitch);camera.position.set(focus.x+Math.sin(yaw)*cp*camDist,focus.y+Math.sin(pitch)*camDist,focus.z+Math.cos(yaw)*cp*camDist);camera.lookAt(focus);
   renderer.render(scene,camera);
