@@ -1,0 +1,24 @@
+name: Extract planet textures
+on:
+  push:
+    paths:
+      - ".github/workflows/extract-textures.yml"
+      - "space-explorer-textures-2k.zip"
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract texture archive
+        run: |
+          mkdir -p assets/textures
+          unzip -o space-explorer-textures-2k.zip -d assets/textures
+      - name: Commit extracted textures
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/textures
+          git commit -m "Add local 2K planetary textures" || echo "No texture changes"
+          git push
