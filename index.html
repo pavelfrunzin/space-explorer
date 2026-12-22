@@ -140,6 +140,36 @@ try{
   {key:'Neptune',name:'Нептун',r:1.02,d:54,period:60190,rot:.013,color:0x3f69d8,desc:'Далёкий ледяной гигант.'}
  ];
  const bodies=[];let saturnRingMesh=null;let earthNightMap=null,earthCloudMap=null;
+ const moons=[];
+ function makeMoonTexture(base,seed){
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+  const ctx=canvas.getContext('2d');ctx.fillStyle=base;ctx.fillRect(0,0,256,256);
+  let state=seed>>>0;const rand=()=>{state=(state*1664525+1013904223)>>>0;return state/4294967296};
+  for(let i=0;i<1900;i++){const x=rand()*256,y=rand()*256,r=.4+rand()*2.2;ctx.fillStyle=rand()>.5?'rgba(255,255,255,.10)':'rgba(0,0,0,.12)';ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()}
+  for(let i=0;i<65;i++){const x=rand()*256,y=rand()*256,r=2+rand()*13;ctx.strokeStyle='rgba(20,18,16,'+(.10+rand()*.22)+')';ctx.lineWidth=1+rand()*2;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.stroke();ctx.fillStyle='rgba(255,255,255,.055)';ctx.beginPath();ctx.arc(x-r*.16,y-r*.18,r*.72,Math.PI*1.05,Math.PI*1.85);ctx.stroke()}
+  const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return tex;
+ }
+ const moonSpecs=[
+  {key:'Moon',name:'Луна',parent:'Earth',r:.21,d:2.35,period:27.32,color:'#85827b',seed:11,desc:'Естественный спутник Земли. Кратеры, моря и горные области.'},
+  {key:'Io',name:'Ио',parent:'Jupiter',r:.25,d:3.0,period:1.77,color:'#c69b42',seed:23,desc:'Вулканический спутник Юпитера с серными отложениями.'},
+  {key:'Europa',name:'Европа',parent:'Jupiter',r:.22,d:4.0,period:3.55,color:'#b7aa91',seed:31,desc:'Ледяная поверхность с сетью тёмных трещин.'},
+  {key:'Ganymede',name:'Ганимед',parent:'Jupiter',r:.38,d:5.25,period:7.15,color:'#887b69',seed:41,desc:'Крупнейший спутник Юпитера и всей Солнечной системы.'},
+  {key:'Callisto',name:'Каллисто',parent:'Jupiter',r:.34,d:6.65,period:16.69,color:'#625b53',seed:53,desc:'Древняя сильно кратерированная поверхность.'},
+  {key:'Enceladus',name:'Энцелад',parent:'Saturn',r:.105,d:2.55,period:1.37,color:'#d5d9d8',seed:61,desc:'Ледяной спутник Сатурна с водяными выбросами.'},
+  {key:'Titan',name:'Титан',parent:'Saturn',r:.42,d:4.85,period:15.95,color:'#bd874b',seed:71,desc:'Крупный спутник Сатурна с плотной атмосферой и озёрами углеводородов.'}
+ ];
+ for(const spec of moonSpecs){
+  const parent=bodies.find(b=>b.key===spec.parent);if(!parent)continue;
+  const orbitGroup=new THREE.Group();parent.group.add(orbitGroup);
+  orbitGroup.rotation.x=THREE.MathUtils.degToRad((spec.seed%9)-4);
+  const orbitLine=new THREE.Mesh(new THREE.RingGeometry(spec.d-.009,spec.d+.009,96),new THREE.MeshBasicMaterial({color:0x9aabc4,transparent:true,opacity:.22,side:THREE.DoubleSide}));
+  orbitLine.rotation.x=Math.PI/2;orbitGroup.add(orbitLine);
+  const map=makeMoonTexture(spec.color,spec.seed);
+  const mesh=new THREE.Mesh(new THREE.SphereGeometry(spec.r,32,24),new THREE.MeshStandardMaterial({map,roughness:.96}));
+  mesh.position.x=spec.d;orbitGroup.add(mesh);
+  const moon={...spec,mesh,orbitGroup,angle:Math.random()*Math.PI*2,parentBody:parent};
+  moons.push(moon);
+ }
  for(const p of planets){
   const pivot=new THREE.Group();scene.add(pivot);
   const orbit=new THREE.Mesh(new THREE.RingGeometry(p.d-.012,p.d+.012,192),new THREE.MeshBasicMaterial({color:0x7187a6,side:THREE.DoubleSide,transparent:true,opacity:.35}));orbit.rotation.x=Math.PI/2;scene.add(orbit);
@@ -151,14 +181,14 @@ try{
   let ring=null,ringBaseQuaternion=null;if(p.key==='Saturn'){ring=new THREE.Mesh(new THREE.RingGeometry(p.r*1.35,p.r*2.35,256),new THREE.MeshBasicMaterial({color:0xc0ad8a,side:THREE.DoubleSide}));ring.rotation.x=THREE.MathUtils.degToRad(55);ring.rotation.z=.38;ringBaseQuaternion=ring.quaternion.clone();group.add(ring);saturnRingMesh=ring}
   bodies.push({...p,pivot,group,mesh,mat,cloud,ring,ringBaseQuaternion,angle:Math.random()*Math.PI*2});
  }
- const buttons=$('planets');const all=[{key:'Sun',name:'Солнце',desc:'Звезда в центре нашей системы.'},...planets];
+ const buttons=$('planets');const all=[{key:'Sun',name:'Солнце',desc:'Звезда в центре нашей системы.'},...planets,...moons.map(m=>({...m,name:m.name+' · '+(m.parent==='Earth'?'Земля':m.parent==='Jupiter'?'Юпитер':'Сатурн')}))];
  all.forEach(p=>{const b=document.createElement('button');b.textContent=p.name;b.onclick=()=>select(p.key);buttons.appendChild(b)});
  let selected=null,paused=false,follow=true,zoom=0,speed=1,yaw=0,pitch=.22,drag=false,lastX=0,lastY=0;
  const focus=new THREE.Vector3(),goalFocus=new THREE.Vector3();let camDist=88,goalDist=88;
  function select(key){
-  selected=key==='Sun'?null:bodies.find(b=>b.key===key)||null;
+  selected=key==='Sun'?null:(bodies.find(b=>b.key===key)||moons.find(m=>m.key===key)||null);
   const p=all.find(x=>x.key===key);$('planetName').textContent=p.name;$('planetDesc').textContent=p.desc||'';
-  $('planetStats').textContent=p.period?`Орбитальный период: ${p.period} земных суток`:'Центральная звезда';
+  $('planetStats').textContent=p.period?`Орбитальный период: ${p.period} ${moons.some(m=>m.key===key)?'земных суток (условная модель)':'земных суток'}`:'Центральная звезда';
   [...buttons.children].forEach((b,i)=>b.classList.toggle('active',all[i].key===key));
   zoom=selected?650:0;$('zoom').value=zoom;follow=true;$('follow').textContent='Следить: ВКЛ';
  }
@@ -219,8 +249,8 @@ try{
  renderer.domElement.addEventListener('click',e=>{
   if(!pointerDown)return;pointerDown=false;
   const r=renderer.domElement.getBoundingClientRect();ndc.x=(e.clientX-r.left)/r.width*2-1;ndc.y=-(e.clientY-r.top)/r.height*2+1;
-  ray.setFromCamera(ndc,camera);const hit=ray.intersectObjects([sun,...bodies.map(b=>b.mesh)],false)[0];
-  if(hit){const b=bodies.find(x=>x.mesh===hit.object);select(b?b.key:'Sun')}
+  ray.setFromCamera(ndc,camera);const hit=ray.intersectObjects([sun,...bodies.map(b=>b.mesh),...moons.map(m=>m.mesh)],false)[0];
+  if(hit){const b=bodies.find(x=>x.mesh===hit.object),m=moons.find(x=>x.mesh===hit.object);select(b?b.key:m?m.key:'Sun')}
  });
  let pinch=0;
  renderer.domElement.addEventListener('touchstart',e=>{if(e.touches.length===2)pinch=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY)},{passive:true});
@@ -234,7 +264,7 @@ try{
  let last=performance.now();
  function animate(now){
   requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.05);last=now;
-  if(!paused)for(const b of bodies){b.angle+=dt*speed*(.22/(b.period/365.25));b.pivot.rotation.y=b.angle;if(b.ring&&b.ringBaseQuaternion)b.ring.quaternion.copy(b.pivot.quaternion).invert().multiply(b.ringBaseQuaternion);b.mesh.rotation.y+=b.rot*speed*dt*60;if(b.cloud)b.cloud.rotation.y+=.00001*speed*dt*60}
+  if(!paused){for(const b of bodies){b.angle+=dt*speed*(.22/(b.period/365.25));b.pivot.rotation.y=b.angle;if(b.ring&&b.ringBaseQuaternion)b.ring.quaternion.copy(b.pivot.quaternion).invert().multiply(b.ringBaseQuaternion);b.mesh.rotation.y+=b.rot*speed*dt*60;if(b.cloud)b.cloud.rotation.y+=.00001*speed*dt*60}for(const m of moons){m.angle+=dt*speed*(.22/(m.period/365.25));m.orbitGroup.rotation.y=m.angle;m.mesh.rotation.y+=.0015*speed*dt*60}}
   sun.rotation.y+=.0005*dt*60;const earthBody=bodies.find(b=>b.key==='Earth');if(earthBody&&earthBody.mesh.material.isShaderMaterial){const earthPos=earthBody.mesh.getWorldPosition(new THREE.Vector3());const sunPos=sun.getWorldPosition(new THREE.Vector3());const lightDir=sunPos.sub(earthPos).normalize();earthBody.mesh.material.uniforms.sunDirectionWorld.value.copy(lightDir)}updateGoal();focus.lerp(goalFocus,follow?.07:.035);camDist=THREE.MathUtils.lerp(camDist,goalDist,.07);
   const cp=Math.cos(pitch);camera.position.set(focus.x+Math.sin(yaw)*cp*camDist,focus.y+Math.sin(pitch)*camDist,focus.z+Math.cos(yaw)*cp*camDist);camera.lookAt(focus);
   renderer.render(scene,camera);
