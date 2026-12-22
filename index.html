@@ -97,10 +97,28 @@ try{
  const mirror='https://www.simplespacedata.org/texture/solarsystemscope/';
  const texturePaths={Sun:'sun',Mercury:'mercury',Venus:'venus_surface',Earth:'earth_daymap',Mars:'mars',Jupiter:'jupiter',Saturn:'saturn',Uranus:'uranus',Neptune:'neptune'};
  const texCache=new Map(),texStatus={};
- function getTexture(url){return new Promise((resolve,reject)=>{
-  const timer=setTimeout(()=>reject(new Error('Тайм-аут 15 с')),15000);
-  texLoader.load(url,t=>{clearTimeout(timer);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());t.needsUpdate=true;resolve(t)},undefined,()=>{clearTimeout(timer);reject(new Error('Сервер не отдал файл'))});
- })}
+ async function getTexture(url){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),15000);
+  try{
+   const response=await fetch(url,{mode:'cors',cache:'force-cache',signal:controller.signal});
+   if(!response.ok)throw new Error('HTTP '+response.status);
+   const blob=await response.blob();
+   if(!blob.type.startsWith('image/'))throw new Error('Ответ не изображение: '+blob.type);
+   const objectUrl=URL.createObjectURL(blob);
+   try{
+    const texture=await new Promise((resolve,reject)=>texLoader.load(objectUrl,resolve,undefined,()=>reject(new Error('Не удалось декодировать изображение'))));
+    texture.colorSpace=THREE.SRGBColorSpace;
+    texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+    texture.needsUpdate=true;
+    return texture;
+   }finally{URL.revokeObjectURL(objectUrl)}
+  }catch(e){
+   if(e.name==='AbortError')throw new Error('Тайм-аут 15 с');
+   if(e instanceof TypeError)throw new Error('CORS/сеть: '+e.message);
+   throw e;
+  }finally{clearTimeout(timer)}
+ }
  async function textureFor(key){
   if(texCache.has(key))return texCache.get(key);
   const path=texturePaths[key];if(!path)throw new Error('Нет адреса карты');
