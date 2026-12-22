@@ -95,7 +95,7 @@ try{
 
  const texLoader=new THREE.TextureLoader();texLoader.setCrossOrigin('anonymous');
  const textureRoot='./assets/textures/';
- const texturePaths={Sun:'sun',Mercury:'mercury',Venus:'venus_surface',Earth:'earth_daymap',Mars:'mars',Jupiter:'jupiter',Saturn:'saturn',Uranus:'uranus',Neptune:'neptune'};
+ const texturePaths={Sun:'sun',Mercury:'mercury',Venus:'venus_surface',Earth:'earth_daymap',EarthNight:'earth_nightmap',EarthClouds:'earth_clouds',Mars:'mars',Jupiter:'jupiter',Saturn:'saturn',SaturnRing:'saturn_ring_alpha',Uranus:'uranus',Neptune:'neptune'};
  const texCache=new Map(),texStatus={};
  async function getTexture(url){
   const controller=new AbortController();
@@ -122,7 +122,7 @@ try{
  async function textureFor(key){
   if(texCache.has(key))return texCache.get(key);
   const path=texturePaths[key];if(!path)throw new Error('Нет адреса карты');
-  const filename=key==='Venus'?'2k_venus_surface.jpg':key==='Earth'?'2k_earth_daymap.jpg':'2k_'+key.toLowerCase()+'.jpg';
+  const filenames={Venus:'2k_venus_surface.jpg',Earth:'2k_earth_daymap.jpg',EarthNight:'2k_earth_nightmap.jpg',EarthClouds:'2k_earth_clouds.jpg',SaturnRing:'2k_saturn_ring_alpha.png'};const filename=filenames[key]||'2k_'+key.toLowerCase()+'.jpg';
   const t=await getTexture(textureRoot+path+'/'+filename);texCache.set(key,t);return t;
  }
 
@@ -139,7 +139,7 @@ try{
   {key:'Uranus',name:'Уран',r:1.05,d:45,period:30687,rot:.012,color:0x75c8d0,desc:'Ледяной гигант с голубовато-зелёной атмосферой.'},
   {key:'Neptune',name:'Нептун',r:1.02,d:54,period:60190,rot:.013,color:0x3f69d8,desc:'Далёкий ледяной гигант.'}
  ];
- const bodies=[];
+ const bodies=[];let saturnRingMesh=null;let earthNightMap=null,earthCloudMap=null;
  for(const p of planets){
   const pivot=new THREE.Group();scene.add(pivot);
   const orbit=new THREE.Mesh(new THREE.RingGeometry(p.d-.012,p.d+.012,192),new THREE.MeshBasicMaterial({color:0x7187a6,side:THREE.DoubleSide,transparent:true,opacity:.35}));orbit.rotation.x=Math.PI/2;scene.add(orbit);
@@ -148,7 +148,7 @@ try{
   const mesh=new THREE.Mesh(new THREE.SphereGeometry(p.r,64,48),mat);group.add(mesh);
   let cloud=null;
   if(p.key==='Earth'){cloud=new THREE.Mesh(new THREE.SphereGeometry(p.r*1.012,64,48),new THREE.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:.17,depthWrite:false}));group.add(cloud)}
-  if(p.key==='Saturn'){const ring=new THREE.Mesh(new THREE.RingGeometry(p.r*1.35,p.r*2.35,128),new THREE.MeshStandardMaterial({color:0xc0ad8a,side:THREE.DoubleSide,transparent:true,opacity:.72,roughness:1}));ring.rotation.x=Math.PI/2.15;group.add(ring)}
+  if(p.key==='Saturn'){saturnRingMesh=new THREE.Mesh(new THREE.RingGeometry(p.r*1.35,p.r*2.35,128),new THREE.MeshStandardMaterial({color:0xc0ad8a,side:THREE.DoubleSide,transparent:true,opacity:.72,roughness:1}));saturnRingMesh.rotation.x=Math.PI/2.15;group.add(saturnRingMesh)}
   bodies.push({...p,pivot,group,mesh,mat,cloud,angle:Math.random()*Math.PI*2});
  }
  const buttons=$('planets');const all=[{key:'Sun',name:'Солнце',desc:'Звезда в центре нашей системы.'},...planets];
@@ -173,21 +173,42 @@ try{
  $('reset').onclick=()=>{yaw=0;pitch=.22;select('Sun')};
  $('quality').onchange=()=>loadAll();
  async function loadAll(){
-  const targets=[{key:'Sun',mat:null},...bodies];const total=targets.length;let done=0;
+  const targets=[{key:'Sun'},{key:'Mercury'},{key:'Venus'},{key:'Earth'},{key:'EarthNight'},{key:'EarthClouds'},{key:'Mars'},{key:'Jupiter'},{key:'Saturn'},{key:'SaturnRing'},{key:'Uranus'},{key:'Neptune'}];
+  let done=0;const total=targets.length;
   Object.keys(texStatus).forEach(k=>delete texStatus[k]);
-  diag('Загружаю карты 2K с зеркального сервера…');
+  diag('Загружаю 12 локальных карт 2K…');
   const worker=async()=>{while(targets.length){
-   const p=targets.shift();
-   try{const t=await textureFor(p.key);if(p.key==='Sun')sun.material=new THREE.MeshBasicMaterial({map:t});else{p.mat.map=t;p.mat.color.set(0xffffff);p.mat.needsUpdate=true}texStatus[p.key]='OK'}
-   catch(e){texStatus[p.key]='ОШИБКА: '+e.message}
+   const item=targets.shift();
+   try{
+    const t=await textureFor(item.key);
+    if(item.key==='Sun')sun.material=new THREE.MeshBasicMaterial({map:t});
+    else if(item.key==='EarthNight')earthNightMap=t;
+    else if(item.key==='EarthClouds')earthCloudMap=t;
+    else if(item.key==='SaturnRing'){if(saturnRingMesh){saturnRingMesh.material.alphaMap=t;saturnRingMesh.material.transparent=true;saturnRingMesh.material.needsUpdate=true}}
+    else {const p=bodies.find(b=>b.key===item.key);if(p){p.mat.map=t;p.mat.color.set(0xffffff);p.mat.needsUpdate=true}}
+    texStatus[item.key]='OK';
+   }catch(e){texStatus[item.key]='ОШИБКА: '+e.message}
    done++;
    const ok=Object.entries(texStatus).filter(x=>x[1]==='OK').map(x=>x[0]).join(', ')||'пока нет';
    const bad=Object.entries(texStatus).filter(x=>x[1]!=='OK').map(x=>x[0]+' ('+x[1]+')').join(', ')||'нет';
    diag('<b>Загрузка:</b> '+done+'/'+total+'<br><b>Успешно:</b> '+ok+'<br><b>Ошибки:</b> '+bad);
   }};
   await Promise.all([worker(),worker(),worker()]);
+  const earth=bodies.find(b=>b.key==='Earth');
+  if(earth&&earthNightMap){
+   earth.mesh.material=new THREE.ShaderMaterial({
+    uniforms:{dayMap:{value:earth.mat.map},nightMap:{value:earthNightMap},sunDirectionView:{value:new THREE.Vector3(1,0,0)}},
+    vertexShader:`varying vec2 vUv;varying vec3 vNormalView;void main(){vUv=uv;vNormalView=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+    fragmentShader:`uniform sampler2D dayMap;uniform sampler2D nightMap;uniform vec3 sunDirectionView;varying vec2 vUv;varying vec3 vNormalView;void main(){float ndl=dot(normalize(vNormalView),normalize(sunDirectionView));float day=smoothstep(-0.16,0.12,ndl);vec3 d=texture2D(dayMap,vUv).rgb;vec3 n=texture2D(nightMap,vUv).rgb*1.25;vec3 color=mix(n,d,day);gl_FragColor=vec4(color,1.0);#include <tonemapping_fragment>\n#include <colorspace_fragment>}`,
+    toneMapped:true
+   });
+  }
+  if(earth&&earth.cloud&&earthCloudMap){
+   earth.cloud.material=new THREE.MeshStandardMaterial({color:0xffffff,alphaMap:earthCloudMap,transparent:true,opacity:.34,depthWrite:false,roughness:1});
+  }
   const ok=Object.values(texStatus).filter(x=>x==='OK').length;
-  diag('<b>Загрузка завершена.</b><br>Успешно: '+ok+'/'+total+'<br><b>Источник:</b> Simple Space Data · Solar System Scope, 2K.');
+  const errors=Object.entries(texStatus).filter(([,v])=>v!=='OK').map(([k,v])=>k+': '+v).join('<br>')||'нет';
+  diag('<b>Загрузка завершена.</b><br>Успешно: '+ok+'/'+total+'<br><b>Ошибки:</b><br>'+errors+'<br><b>Источник:</b> локальные текстуры Solar System Scope, 2K.');
  }
  let pointerDown=false;
  renderer.domElement.addEventListener('pointerdown',e=>{pointerDown=true;drag=true;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture?.(e.pointerId)});
@@ -214,7 +235,7 @@ try{
  function animate(now){
   requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.05);last=now;
   if(!paused)for(const b of bodies){b.angle+=dt*speed*(.22/(b.period/365.25));b.pivot.rotation.y=b.angle;b.mesh.rotation.y+=b.rot*speed*dt*60;if(b.cloud)b.cloud.rotation.y+=.0007*speed*dt*60}
-  sun.rotation.y+=.0005*dt*60;updateGoal();focus.lerp(goalFocus,follow?.07:.035);camDist=THREE.MathUtils.lerp(camDist,goalDist,.07);
+  sun.rotation.y+=.0005*dt*60;const earthBody=bodies.find(b=>b.key==='Earth');if(earthBody&&earthBody.mesh.material.isShaderMaterial){const earthPos=earthBody.mesh.getWorldPosition(new THREE.Vector3());const sunPos=sun.getWorldPosition(new THREE.Vector3());const lightDir=sunPos.sub(earthPos).transformDirection(camera.matrixWorldInverse);earthBody.mesh.material.uniforms.sunDirectionView.value.copy(lightDir)}updateGoal();focus.lerp(goalFocus,follow?.07:.035);camDist=THREE.MathUtils.lerp(camDist,goalDist,.07);
   const cp=Math.cos(pitch);camera.position.set(focus.x+Math.sin(yaw)*cp*camDist,focus.y+Math.sin(pitch)*camDist,focus.z+Math.cos(yaw)*cp*camDist);camera.lookAt(focus);
   renderer.render(scene,camera);
  }
