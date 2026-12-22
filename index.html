@@ -148,7 +148,7 @@ try{
   const mesh=new THREE.Mesh(new THREE.SphereGeometry(p.r,64,48),mat);group.add(mesh);
   let cloud=null;
   if(p.key==='Earth'){cloud=new THREE.Mesh(new THREE.SphereGeometry(p.r*1.012,64,48),new THREE.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:.17,depthWrite:false}));group.add(cloud)}
-  if(p.key==='Saturn'){saturnRingMesh=new THREE.Mesh(new THREE.RingGeometry(p.r*1.35,p.r*2.35,128),new THREE.MeshStandardMaterial({color:0xc0ad8a,side:THREE.DoubleSide,transparent:true,opacity:.72,roughness:1}));saturnRingMesh.rotation.x=Math.PI/2.15;group.add(saturnRingMesh)}
+  if(p.key==='Saturn'){saturnRingMesh=new THREE.Mesh(new THREE.RingGeometry(p.r*1.35,p.r*2.35,128),new THREE.MeshStandardMaterial({color:0xc0ad8a,side:THREE.DoubleSide,transparent:true,opacity:.72,roughness:1}));saturnRingMesh.rotation.x=Math.PI/2-THREE.MathUtils.degToRad(26.7);saturnRingMesh.rotation.z=.18;group.add(saturnRingMesh)}
   bodies.push({...p,pivot,group,mesh,mat,cloud,angle:Math.random()*Math.PI*2});
  }
  const buttons=$('planets');const all=[{key:'Sun',name:'Солнце',desc:'Звезда в центре нашей системы.'},...planets];
@@ -199,12 +199,12 @@ try{
    earth.mesh.material=new THREE.ShaderMaterial({
     uniforms:{dayMap:{value:earth.mat.map},nightMap:{value:earthNightMap},sunDirectionView:{value:new THREE.Vector3(1,0,0)}},
     vertexShader:`varying vec2 vUv;varying vec3 vNormalView;void main(){vUv=uv;vNormalView=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-    fragmentShader:`uniform sampler2D dayMap;uniform sampler2D nightMap;uniform vec3 sunDirectionView;varying vec2 vUv;varying vec3 vNormalView;void main(){float ndl=dot(normalize(vNormalView),normalize(sunDirectionView));float day=smoothstep(-0.16,0.12,ndl);vec3 d=texture2D(dayMap,vUv).rgb;vec3 n=texture2D(nightMap,vUv).rgb*1.25;vec3 color=mix(n,d,day);gl_FragColor=vec4(color,1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>}`,
+    fragmentShader:`uniform sampler2D dayMap;uniform sampler2D nightMap;uniform vec3 sunDirectionView;varying vec2 vUv;varying vec3 vNormalView;void main(){float ndl=dot(normalize(vNormalView),normalize(sunDirectionView));float day=smoothstep(-0.16,0.12,ndl);vec3 d=texture2D(dayMap,vUv).rgb*.82;vec3 n=texture2D(nightMap,vUv).rgb*.92;vec3 color=mix(n,d,day);gl_FragColor=vec4(color,1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>}`,
     toneMapped:true
    });
   }
   if(earth&&earth.cloud&&earthCloudMap){
-   earth.cloud.material=new THREE.ShaderMaterial({uniforms:{cloudMap:{value:earthCloudMap}},vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,fragmentShader:`uniform sampler2D cloudMap;varying vec2 vUv;void main(){vec4 tex=texture2D(cloudMap,vUv);float lum=dot(tex.rgb,vec3(0.299,0.587,0.114));float alpha=max(tex.a, smoothstep(0.12,0.48,lum))*0.72;if(alpha<0.025)discard;gl_FragColor=vec4(vec3(0.91,0.96,1.0),alpha);}`,transparent:true,depthWrite:false,side:THREE.FrontSide});
+   earth.cloud.material=new THREE.ShaderMaterial({uniforms:{cloudMap:{value:earthCloudMap}},vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,fragmentShader:`uniform sampler2D cloudMap;varying vec2 vUv;void main(){vec4 tex=texture2D(cloudMap,vUv);float lum=dot(tex.rgb,vec3(0.299,0.587,0.114));float alpha=smoothstep(0.34,0.78,lum)*0.28;if(alpha<0.025)discard;gl_FragColor=vec4(vec3(0.82,0.89,1.0),alpha);}`,transparent:true,depthWrite:false,side:THREE.FrontSide});
   }
   const ok=Object.values(texStatus).filter(x=>x==='OK').length;
   const errors=Object.entries(texStatus).filter(([,v])=>v!=='OK').map(([k,v])=>k+': '+v).join('<br>')||'нет';
