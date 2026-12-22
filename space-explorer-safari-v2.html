@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#030711">
+<title>Space Explorer — Safari Edition</title>
+<style>
+:root{color-scheme:dark;--panel:rgba(7,15,29,.88);--line:rgba(210,228,255,.17);--muted:#a9bad5}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030711;color:#eef5ff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+#app{position:fixed;inset:0;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#101b31 0%,#030711 68%)}
+#view{position:absolute;inset:0}canvas{display:block;width:100%;height:100%;touch-action:none}
+header{position:absolute;z-index:5;top:calc(10px + env(safe-area-inset-top));left:10px;right:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+.brand,.actions{pointer-events:auto}.brand{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 12px;backdrop-filter:blur(14px)}
+.brand b{display:block;font-size:12px;letter-spacing:.14em}.brand small{font-size:10px;color:var(--muted)}
+.actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+button,select{font:inherit;color:#edf5ff;background:#14223a;border:1px solid var(--line);border-radius:10px;padding:9px 11px;font-size:12px}
+button:active{background:#29466e}
+#info{position:absolute;z-index:3;top:82px;left:10px;width:min(230px,54vw);padding:11px;background:var(--panel);border:1px solid var(--line);border-radius:12px;backdrop-filter:blur(14px)}
+#info strong{font-size:18px}#info p{margin:5px 0 0;font-size:11px;line-height:1.45;color:#c0cee3}
+#controls{position:absolute;z-index:4;bottom:calc(10px + env(safe-area-inset-bottom));left:10px;right:10px;display:grid;gap:7px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px;backdrop-filter:blur(14px)}
+#planets{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}#planets button{white-space:nowrap;padding:7px 10px;font-size:11px}#planets button.active{border-color:#80baff;background:#1a3b64}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.row label{font-size:10px;color:var(--muted)}input[type=range]{accent-color:#82baff;min-width:65px;flex:1}
+#diagnostics{font-size:10px;line-height:1.45;color:#b9c9e0;max-height:68px;overflow:auto}
+#hint{text-align:center;font-size:10px;color:#8ea2c1}
+#app.fullscreen{z-index:99999}
+@media(max-width:600px){#info{top:72px;width:175px;padding:9px}#info strong{font-size:16px}.brand{padding:8px}.actions button{padding:8px;font-size:11px}}
+</style>
+</head>
+<body>
+<div id="app">
+ <div id="view"></div>
+ <header>
+  <div class="brand"><b>SPACE EXPLORER</b><small>SAFARI EDITION · THREE.JS</small></div>
+  <div class="actions"><button id="fullscreen">⛶ На весь экран</button><button id="reset">↺ Сброс</button></div>
+ </header>
+ <section id="info"><strong id="planetName">Солнечная система</strong><p id="planetDesc">Выбери планету, чтобы приблизиться к ней.</p><p id="planetStats">8 планет · орбиты условного масштаба</p></section>
+ <div id="controls">
+  <div class="panel"><div id="planets"></div></div>
+  <div class="panel"><div class="row">
+   <button id="pause">Ⅱ Пауза</button><label>Скорость</label><input id="speed" type="range" min="0" max="100" value="35"><label id="speedVal">1.0×</label>
+   <label>Зум</label><input id="zoom" type="range" min="0" max="1000" value="0">
+   <button id="follow">Следить: ВКЛ</button>
+   <select id="quality"><option value="hd">HD карты</option><option value="2k">2K карты</option></select>
+  </div></div>
+  <div class="panel"><div id="diagnostics">Загрузка Three.js…</div></div>
+  <div id="hint">Проведи пальцем для вращения · Два пальца для приближения · Нажми на планету для выбора</div>
+ </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+<script>
+const THREE=window.THREE;
+const $=id=>document.getElementById(id);
+if(!THREE){document.getElementById('diagnostics').innerHTML='<b>Three.js не загрузился.</b><br>Проверь интернет или доступ к cdnjs.cloudflare.com.';throw new Error('Three.js CDN unavailable');}
+const diag=(s)=>$('diagnostics').innerHTML=s;
+try{
+ const scene=new THREE.Scene();scene.background=new THREE.Color(0x030711);
+ const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.01,2500);
+ camera.position.set(0,30,85);
+ const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
+ renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+ renderer.outputColorSpace=THREE.SRGBColorSpace;
+ renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.18;
+ $('view').appendChild(renderer.domElement);
+ const resize=()=>{const w=$('view').clientWidth,h=$('view').clientHeight;camera.aspect=w/Math.max(1,h);camera.updateProjectionMatrix();renderer.setSize(w,h,false)};
+ new ResizeObserver(resize).observe($('view'));addEventListener('resize',resize);resize();
+
+ // Balanced fill light: retains a visible night side without washing out the day/night contrast.
+ scene.add(new THREE.AmbientLight(0x8294b7,.42));
+ scene.add(new THREE.HemisphereLight(0xa8c9ff,0x211b19,.32));
+ const sunlight=new THREE.PointLight(0xffffff,5.2,0,1.15);scene.add(sunlight);
+
+ const starPositions=[];
+ for(let i=0;i<1800;i++){const r=450+Math.random()*650,a=Math.random()*Math.PI*2,b=Math.acos(2*Math.random()-1);starPositions.push(r*Math.sin(b)*Math.cos(a),r*Math.cos(b),r*Math.sin(b)*Math.sin(a))}
+ const sg=new THREE.BufferGeometry();sg.setAttribute('position',new THREE.Float32BufferAttribute(starPositions,3));
+ scene.add(new THREE.Points(sg,new THREE.PointsMaterial({color:0xffffff,size:1.05,sizeAttenuation:true})));
+
+ const texLoader=new THREE.TextureLoader();texLoader.setCrossOrigin('anonymous');
+ const base='https://www.solarsystemscope.com/textures/download/';
+ const textureNames={
+  Sun:['8k_sun.jpg','2k_sun.jpg'],Mercury:['8k_mercury.jpg','2k_mercury.jpg'],
+  Venus:['8k_venus_surface.jpg','2k_venus_surface.jpg'],Earth:['8k_earth_daymap.jpg','2k_earth_daymap.jpg'],
+  Mars:['8k_mars.jpg','2k_mars.jpg'],Jupiter:['8k_jupiter.jpg','2k_jupiter.jpg'],
+  Saturn:['8k_saturn.jpg','2k_saturn.jpg'],Uranus:['2k_uranus.jpg'],Neptune:['2k_neptune.jpg']
+ };
+ const texCache=new Map(),texStatus={};
+ function getTexture(url){return new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(new Error('Тайм-аут')),18000);
+  texLoader.load(url,t=>{clearTimeout(timer);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());t.needsUpdate=true;resolve(t)},undefined,e=>{clearTimeout(timer);reject(new Error('Не удалось загрузить изображение'))});
+ })}
+ async function textureFor(key,hd){
+  const cacheKey=key+':'+(hd?'hd':'2k');if(texCache.has(cacheKey))return texCache.get(cacheKey);
+  const names=textureNames[key]||[];const candidates=hd?names:[names[names.length-1]];
+  let lastError;
+  for(const name of [...new Set(candidates.filter(Boolean))]){
+   try{const t=await getTexture(base+name);texCache.set(cacheKey,t);texStatus[key]='OK';return t}catch(e){lastError=e}
+  }
+  texStatus[key]='ОШИБКА';throw lastError||new Error('Нет файла карты');
+ }
+
+ const sun=new THREE.Mesh(new THREE.SphereGeometry(3.2,64,48),new THREE.MeshBasicMaterial({color:0xffbd62}));scene.add(sun);
+ const sunGlow=new THREE.Mesh(new THREE.SphereGeometry(3.55,40,32),new THREE.MeshBasicMaterial({color:0xff963a,transparent:true,opacity:.11,side:THREE.BackSide}));sun.add(sunGlow);
+
+ const planets=[
+  {key:'Mercury',name:'Меркурий',r:.38,d:7.5,period:88,rot:.004,color:0x9a8b7b,desc:'Каменистая планета с кратерированной поверхностью.'},
+  {key:'Venus',name:'Венера',r:.72,d:11,period:224.7,rot:.001,color:0xc9a16c,desc:'Плотная облачная атмосфера.'},
+  {key:'Earth',name:'Земля',r:.78,d:15,period:365.25,rot:.009,color:0x397ec2,desc:'Океаны, континенты и облачный слой.'},
+  {key:'Mars',name:'Марс',r:.53,d:19,period:687,rot:.008,color:0xb65f42,desc:'Красная планета с долинами и полярными областями.'},
+  {key:'Jupiter',name:'Юпитер',r:1.8,d:27,period:4333,rot:.018,color:0xc69b71,desc:'Газовый гигант с полосами облаков.'},
+  {key:'Saturn',name:'Сатурн',r:1.5,d:36,period:10759,rot:.015,color:0xc8ad7b,desc:'Газовый гигант с системой колец.'},
+  {key:'Uranus',name:'Уран',r:1.05,d:45,period:30687,rot:.012,color:0x75c8d0,desc:'Ледяной гигант с голубовато-зелёной атмосферой.'},
+  {key:'Neptune',name:'Нептун',r:1.02,d:54,period:60190,rot:.013,color:0x3f69d8,desc:'Далёкий ледяной гигант.'}
+ ];
+ const bodies=[];
+ for(const p of planets){
+  const pivot=new THREE.Group();scene.add(pivot);
+  const orbit=new THREE.Mesh(new THREE.RingGeometry(p.d-.012,p.d+.012,192),new THREE.MeshBasicMaterial({color:0x7187a6,side:THREE.DoubleSide,transparent:true,opacity:.35}));orbit.rotation.x=Math.PI/2;scene.add(orbit);
+  const group=new THREE.Group();pivot.add(group);group.position.x=p.d;
+  const mat=new THREE.MeshStandardMaterial({color:p.color,roughness:.92});
+  const mesh=new THREE.Mesh(new THREE.SphereGeometry(p.r,64,48),mat);group.add(mesh);
+  let cloud=null;
+  if(p.key==='Earth'){cloud=new THREE.Mesh(new THREE.SphereGeometry(p.r*1.012,64,48),new THREE.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:.17,depthWrite:false}));group.add(cloud)}
+  if(p.key==='Saturn'){const ring=new THREE.Mesh(new THREE.RingGeometry(p.r*1.35,p.r*2.35,128),new THREE.MeshStandardMaterial({color:0xc0ad8a,side:THREE.DoubleSide,transparent:true,opacity:.72,roughness:1}));ring.rotation.x=Math.PI/2.15;group.add(ring)}
+  bodies.push({...p,pivot,group,mesh,mat,cloud,angle:Math.random()*Math.PI*2});
+ }
+ const buttons=$('planets');const all=[{key:'Sun',name:'Солнце',desc:'Звезда в центре нашей системы.'},...planets];
+ all.forEach(p=>{const b=document.createElement('button');b.textContent=p.name;b.onclick=()=>select(p.key);buttons.appendChild(b)});
+ let selected=null,paused=false,follow=true,zoom=0,speed=1,yaw=0,pitch=.22,drag=false,lastX=0,lastY=0;
+ const focus=new THREE.Vector3(),goalFocus=new THREE.Vector3();let camDist=88,goalDist=88;
+ function select(key){
+  selected=key==='Sun'?null:bodies.find(b=>b.key===key)||null;
+  const p=all.find(x=>x.key===key);$('planetName').textContent=p.name;$('planetDesc').textContent=p.desc||'';
+  $('planetStats').textContent=p.period?`Орбитальный период: ${p.period} земных суток`:'Центральная звезда';
+  [...buttons.children].forEach((b,i)=>b.classList.toggle('active',all[i].key===key));
+  zoom=selected?650:0;$('zoom').value=zoom;follow=true;$('follow').textContent='Следить: ВКЛ';
+ }
+ function updateGoal(){
+  if(zoom<20||!selected){goalFocus.set(0,0,0);goalDist=88-zoom/20*18;return}
+  selected.mesh.getWorldPosition(goalFocus);const t=(zoom-20)/980;goalDist=THREE.MathUtils.lerp(18,selected.r*3.3,Math.pow(t,.72));
+ }
+ $('speed').oninput=e=>{speed=Math.pow(Number(e.target.value)/35,2);$('speedVal').textContent=speed.toFixed(1)+'×'};
+ $('zoom').oninput=e=>zoom=Number(e.target.value);
+ $('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'▶ Продолжить':'Ⅱ Пауза'};
+ $('follow').onclick=()=>{follow=!follow;$('follow').textContent='Следить: '+(follow?'ВКЛ':'ВЫКЛ')};
+ $('reset').onclick=()=>{yaw=0;pitch=.22;select('Sun')};
+ $('quality').onchange=()=>loadAll($('quality').value==='hd');
+ async function loadAll(hd){
+  diag('Загружаю карты планет. Первая загрузка может занять время…');
+  const targets=[{key:'Sun',mesh:sun,mat:null},...bodies];
+  for(const p of targets){
+   try{
+    const t=await textureFor(p.key,hd);
+    if(p.key==='Sun')sun.material=new THREE.MeshBasicMaterial({map:t});
+    else{p.mat.map=t;p.mat.color.set(0xffffff);p.mat.needsUpdate=true}
+   }catch(e){texStatus[p.key]='ОШИБКА'}
+   const ok=Object.entries(texStatus).filter(x=>x[1]==='OK').map(x=>x[0]).join(', ')||'пока нет';
+   const bad=Object.entries(texStatus).filter(x=>x[1]==='ОШИБКА').map(x=>x[0]).join(', ')||'нет';
+   diag(`<b>Загружены:</b> ${ok}<br><b>Ошибки:</b> ${bad}<br>Карты берутся с Solar System Scope. Если Safari не разрешает запрос, это будет отражено как ошибка.`);
+  }
+  diag(`<b>Загрузка завершена.</b><br>Успешно: ${Object.values(texStatus).filter(x=>x==='OK').length} · Ошибки: ${Object.values(texStatus).filter(x=>x==='ОШИБКА').length}<br>Можно переключить качество карт.`);
+ }
+ let pointerDown=false;
+ renderer.domElement.addEventListener('pointerdown',e=>{pointerDown=true;drag=true;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture?.(e.pointerId)});
+ renderer.domElement.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;yaw-=dx*.006;pitch=THREE.MathUtils.clamp(pitch+dy*.005,-1.25,1.25);follow=false;$('follow').textContent='Следить: ВЫКЛ'});
+ renderer.domElement.addEventListener('pointerup',()=>{drag=false});
+ renderer.domElement.addEventListener('wheel',e=>{zoom=THREE.MathUtils.clamp(zoom-e.deltaY*.25,0,1000);$('zoom').value=zoom},{passive:true});
+ const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
+ renderer.domElement.addEventListener('click',e=>{
+  if(!pointerDown)return;pointerDown=false;
+  const r=renderer.domElement.getBoundingClientRect();ndc.x=(e.clientX-r.left)/r.width*2-1;ndc.y=-(e.clientY-r.top)/r.height*2+1;
+  ray.setFromCamera(ndc,camera);const hit=ray.intersectObjects([sun,...bodies.map(b=>b.mesh)],false)[0];
+  if(hit){const b=bodies.find(x=>x.mesh===hit.object);select(b?b.key:'Sun')}
+ });
+ let pinch=0;
+ renderer.domElement.addEventListener('touchstart',e=>{if(e.touches.length===2)pinch=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY)},{passive:true});
+ renderer.domElement.addEventListener('touchmove',e=>{if(e.touches.length===2){const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);zoom=THREE.MathUtils.clamp(zoom+(d-pinch)*1.5,0,1000);$('zoom').value=zoom;pinch=d}},{passive:true});
+ let full=false;
+ $('fullscreen').onclick=async()=>{
+  if(!full){try{if($('app').requestFullscreen)await $('app').requestFullscreen()}catch(e){}$('app').classList.add('fullscreen');full=true;$('fullscreen').textContent='⤢ Выйти';setTimeout(resize,150)}
+  else{try{if(document.fullscreenElement)await document.exitFullscreen()}catch(e){}$('app').classList.remove('fullscreen');full=false;$('fullscreen').textContent='⛶ На весь экран';setTimeout(resize,150)}
+ };
+ document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&full){full=false;$('app').classList.remove('fullscreen');$('fullscreen').textContent='⛶ На весь экран'}resize()});
+ let last=performance.now();
+ function animate(now){
+  requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.05);last=now;
+  if(!paused)for(const b of bodies){b.angle+=dt*speed*(.22/(b.period/365.25));b.pivot.rotation.y=b.angle;b.mesh.rotation.y+=b.rot*speed*dt*60;if(b.cloud)b.cloud.rotation.y+=.0007*speed*dt*60}
+  sun.rotation.y+=.0005*dt*60;updateGoal();focus.lerp(goalFocus,follow?.07:.035);camDist=THREE.MathUtils.lerp(camDist,goalDist,.07);
+  const cp=Math.cos(pitch);camera.position.set(focus.x+Math.sin(yaw)*cp*camDist,focus.y+Math.sin(pitch)*camDist,focus.z+Math.cos(yaw)*cp*camDist);camera.lookAt(focus);
+  renderer.render(scene,camera);
+ }
+ requestAnimationFrame(animate);select('Sun');await loadAll(true);
+}catch(err){diag('<b>Ошибка запуска:</b> '+String(err?.message||err)+'<br>Проверь подключение к интернету и доступность CDN Three.js.')}
+</script>
+</body>
+</html>
