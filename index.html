@@ -190,7 +190,7 @@ try{
   const cp=Math.cos(pitch);camera.position.set(focus.x+Math.sin(yaw)*cp*camDist,focus.y+Math.sin(pitch)*camDist,focus.z+Math.cos(yaw)*cp*camDist);camera.lookAt(focus);
   renderer.render(scene,camera);
  }
- requestAnimationFrame(animate);select('Sun');await loadAll(true);
+ requestAnimationFrame(animate);select('Sun');loadAll(true);
 }catch(err){diag('<b>Ошибка запуска:</b> '+String(err?.message||err)+'<br>Проверь подключение к интернету и доступность CDN Three.js.')}
 </script>
 </body>
