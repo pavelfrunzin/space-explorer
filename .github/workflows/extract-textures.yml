@@ -11,11 +11,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Check texture archive
+        id: archive
+        run: |
+          if [ -f space-explorer-textures-2k.zip ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "ZIP archive is not uploaded yet; waiting for space-explorer-textures-2k.zip."
+          fi
       - name: Extract texture archive
+        if: steps.archive.outputs.present == 'true'
         run: |
           mkdir -p assets/textures
           unzip -o space-explorer-textures-2k.zip -d assets/textures
       - name: Commit extracted textures
+        if: steps.archive.outputs.present == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
