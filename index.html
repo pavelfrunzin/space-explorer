@@ -94,7 +94,7 @@ try{
  scene.add(new THREE.Points(sg,new THREE.PointsMaterial({color:0xffffff,size:1.05,sizeAttenuation:true})));
 
  const texLoader=new THREE.TextureLoader();texLoader.setCrossOrigin('anonymous');
- const mirror='https://www.simplespacedata.org/texture/solarsystemscope/';
+ const textureRoot='./assets/textures/';
  const texturePaths={Sun:'sun',Mercury:'mercury',Venus:'venus_surface',Earth:'earth_daymap',Mars:'mars',Jupiter:'jupiter',Saturn:'saturn',Uranus:'uranus',Neptune:'neptune'};
  const texCache=new Map(),texStatus={};
  async function getTexture(url){
@@ -123,7 +123,7 @@ try{
   if(texCache.has(key))return texCache.get(key);
   const path=texturePaths[key];if(!path)throw new Error('Нет адреса карты');
   const filename=key==='Venus'?'2k_venus_surface.jpg':key==='Earth'?'2k_earth_daymap.jpg':'2k_'+key.toLowerCase()+'.jpg';
-  const t=await getTexture(mirror+path+'/latest/'+filename);texCache.set(key,t);return t;
+  const t=await getTexture(textureRoot+path+'/'+filename);texCache.set(key,t);return t;
  }
 
  const sun=new THREE.Mesh(new THREE.SphereGeometry(3.2,64,48),new THREE.MeshBasicMaterial({color:0xffbd62}));scene.add(sun);
