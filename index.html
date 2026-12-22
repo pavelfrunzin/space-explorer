@@ -199,7 +199,7 @@ try{
    earth.mesh.material=new THREE.ShaderMaterial({
     uniforms:{dayMap:{value:earth.mat.map},nightMap:{value:earthNightMap},sunDirectionView:{value:new THREE.Vector3(1,0,0)}},
     vertexShader:`varying vec2 vUv;varying vec3 vNormalView;void main(){vUv=uv;vNormalView=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-    fragmentShader:`uniform sampler2D dayMap;uniform sampler2D nightMap;uniform vec3 sunDirectionView;varying vec2 vUv;varying vec3 vNormalView;void main(){float ndl=dot(normalize(vNormalView),normalize(sunDirectionView));float day=smoothstep(-0.16,0.12,ndl);vec3 d=texture2D(dayMap,vUv).rgb;vec3 n=texture2D(nightMap,vUv).rgb*1.25;vec3 color=mix(n,d,day);gl_FragColor=vec4(color,1.0);#include <tonemapping_fragment>\n#include <colorspace_fragment>}`,
+    fragmentShader:`uniform sampler2D dayMap;uniform sampler2D nightMap;uniform vec3 sunDirectionView;varying vec2 vUv;varying vec3 vNormalView;void main(){float ndl=dot(normalize(vNormalView),normalize(sunDirectionView));float day=smoothstep(-0.16,0.12,ndl);vec3 d=texture2D(dayMap,vUv).rgb;vec3 n=texture2D(nightMap,vUv).rgb*1.25;vec3 color=mix(n,d,day);gl_FragColor=vec4(color,1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>}`,
     toneMapped:true
    });
   }
