@@ -43,7 +43,7 @@ button:active{background:#29466e}
    <button id="pause">Ⅱ Пауза</button><label>Скорость</label><input id="speed" type="range" min="0" max="100" value="35"><label id="speedVal">1.0×</label>
    <label>Зум</label><input id="zoom" type="range" min="0" max="1000" value="0">
    <button id="follow">Следить: ВКЛ</button>
-   <select id="quality"><option value="hd">HD карты</option><option value="2k">2K карты</option></select>
+   <select id="quality"><option value="2k">2K карты · быстрее</option></select>
   </div></div>
   <div class="panel"><div id="diagnostics">Загрузка Three.js…</div></div>
   <div id="hint">Проведи пальцем для вращения · Два пальца для приближения · Нажми на планету для выбора</div>
@@ -79,26 +79,18 @@ try{
  scene.add(new THREE.Points(sg,new THREE.PointsMaterial({color:0xffffff,size:1.05,sizeAttenuation:true})));
 
  const texLoader=new THREE.TextureLoader();texLoader.setCrossOrigin('anonymous');
- const base='https://www.solarsystemscope.com/textures/download/';
- const textureNames={
-  Sun:['8k_sun.jpg','2k_sun.jpg'],Mercury:['8k_mercury.jpg','2k_mercury.jpg'],
-  Venus:['8k_venus_surface.jpg','2k_venus_surface.jpg'],Earth:['8k_earth_daymap.jpg','2k_earth_daymap.jpg'],
-  Mars:['8k_mars.jpg','2k_mars.jpg'],Jupiter:['8k_jupiter.jpg','2k_jupiter.jpg'],
-  Saturn:['8k_saturn.jpg','2k_saturn.jpg'],Uranus:['2k_uranus.jpg'],Neptune:['2k_neptune.jpg']
- };
+ const mirror='https://www.simplespacedata.org/texture/solarsystemscope/';
+ const texturePaths={Sun:'sun',Mercury:'mercury',Venus:'venus_surface',Earth:'earth_daymap',Mars:'mars',Jupiter:'jupiter',Saturn:'saturn',Uranus:'uranus',Neptune:'neptune'};
  const texCache=new Map(),texStatus={};
  function getTexture(url){return new Promise((resolve,reject)=>{
-  const timer=setTimeout(()=>reject(new Error('Тайм-аут')),18000);
-  texLoader.load(url,t=>{clearTimeout(timer);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());t.needsUpdate=true;resolve(t)},undefined,e=>{clearTimeout(timer);reject(new Error('Не удалось загрузить изображение'))});
+  const timer=setTimeout(()=>reject(new Error('Тайм-аут 15 с')),15000);
+  texLoader.load(url,t=>{clearTimeout(timer);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());t.needsUpdate=true;resolve(t)},undefined,()=>{clearTimeout(timer);reject(new Error('Сервер не отдал файл'))});
  })}
- async function textureFor(key,hd){
-  const cacheKey=key+':'+(hd?'hd':'2k');if(texCache.has(cacheKey))return texCache.get(cacheKey);
-  const names=textureNames[key]||[];const candidates=hd?names:[names[names.length-1]];
-  let lastError;
-  for(const name of [...new Set(candidates.filter(Boolean))]){
-   try{const t=await getTexture(base+name);texCache.set(cacheKey,t);texStatus[key]='OK';return t}catch(e){lastError=e}
-  }
-  texStatus[key]='ОШИБКА';throw lastError||new Error('Нет файла карты');
+ async function textureFor(key){
+  if(texCache.has(key))return texCache.get(key);
+  const path=texturePaths[key];if(!path)throw new Error('Нет адреса карты');
+  const filename=key==='Venus'?'2k_venus_surface.jpg':key==='Earth'?'2k_earth_daymap.jpg':'2k_'+key.toLowerCase()+'.jpg';
+  const t=await getTexture(mirror+path+'/latest/'+filename);texCache.set(key,t);return t;
  }
 
  const sun=new THREE.Mesh(new THREE.SphereGeometry(3.2,64,48),new THREE.MeshBasicMaterial({color:0xffbd62}));scene.add(sun);
@@ -146,21 +138,23 @@ try{
  $('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'▶ Продолжить':'Ⅱ Пауза'};
  $('follow').onclick=()=>{follow=!follow;$('follow').textContent='Следить: '+(follow?'ВКЛ':'ВЫКЛ')};
  $('reset').onclick=()=>{yaw=0;pitch=.22;select('Sun')};
- $('quality').onchange=()=>loadAll($('quality').value==='hd');
- async function loadAll(hd){
-  diag('Загружаю карты планет. Первая загрузка может занять время…');
-  const targets=[{key:'Sun',mesh:sun,mat:null},...bodies];
-  for(const p of targets){
-   try{
-    const t=await textureFor(p.key,hd);
-    if(p.key==='Sun')sun.material=new THREE.MeshBasicMaterial({map:t});
-    else{p.mat.map=t;p.mat.color.set(0xffffff);p.mat.needsUpdate=true}
-   }catch(e){texStatus[p.key]='ОШИБКА'}
+ $('quality').onchange=()=>loadAll();
+ async function loadAll(){
+  const targets=[{key:'Sun',mat:null},...bodies];const total=targets.length;let done=0;
+  Object.keys(texStatus).forEach(k=>delete texStatus[k]);
+  diag('Загружаю карты 2K с зеркального сервера…');
+  const worker=async()=>{while(targets.length){
+   const p=targets.shift();
+   try{const t=await textureFor(p.key);if(p.key==='Sun')sun.material=new THREE.MeshBasicMaterial({map:t});else{p.mat.map=t;p.mat.color.set(0xffffff);p.mat.needsUpdate=true}texStatus[p.key]='OK'}
+   catch(e){texStatus[p.key]='ОШИБКА: '+e.message}
+   done++;
    const ok=Object.entries(texStatus).filter(x=>x[1]==='OK').map(x=>x[0]).join(', ')||'пока нет';
-   const bad=Object.entries(texStatus).filter(x=>x[1]==='ОШИБКА').map(x=>x[0]).join(', ')||'нет';
-   diag(`<b>Загружены:</b> ${ok}<br><b>Ошибки:</b> ${bad}<br>Карты берутся с Solar System Scope. Если Safari не разрешает запрос, это будет отражено как ошибка.`);
-  }
-  diag(`<b>Загрузка завершена.</b><br>Успешно: ${Object.values(texStatus).filter(x=>x==='OK').length} · Ошибки: ${Object.values(texStatus).filter(x=>x==='ОШИБКА').length}<br>Можно переключить качество карт.`);
+   const bad=Object.entries(texStatus).filter(x=>x[1]!=='OK').map(x=>x[0]+' ('+x[1]+')').join(', ')||'нет';
+   diag('<b>Загрузка:</b> '+done+'/'+total+'<br><b>Успешно:</b> '+ok+'<br><b>Ошибки:</b> '+bad);
+  }};
+  await Promise.all([worker(),worker(),worker()]);
+  const ok=Object.values(texStatus).filter(x=>x==='OK').length;
+  diag('<b>Загрузка завершена.</b><br>Успешно: '+ok+'/'+total+'<br><b>Источник:</b> Simple Space Data · Solar System Scope, 2K.');
  }
  let pointerDown=false;
  renderer.domElement.addEventListener('pointerdown',e=>{pointerDown=true;drag=true;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture?.(e.pointerId)});
@@ -191,7 +185,7 @@ try{
   const cp=Math.cos(pitch);camera.position.set(focus.x+Math.sin(yaw)*cp*camDist,focus.y+Math.sin(pitch)*camDist,focus.z+Math.cos(yaw)*cp*camDist);camera.lookAt(focus);
   renderer.render(scene,camera);
  }
- requestAnimationFrame(animate);select('Sun');loadAll(true);
+ requestAnimationFrame(animate);select('Sun');loadAll();
 }catch(err){diag('<b>Ошибка запуска:</b> '+String(err?.message||err)+'<br>Проверь подключение к интернету и доступность CDN Three.js.')}
 </script>
 </body>
